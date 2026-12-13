@@ -1,10 +1,22 @@
 #!/bin/bash
 
-echo 'helloworld'
+set -e
 
-# 获取AppDir绝对路径
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-APP_DIR="$(dirname "$SCRIPT_DIR")"
+# 获取 AppDir 内的 usr 目录（本脚本位于 usr/bin）
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" > /dev/null 2>&1 && pwd)"
+USR_DIR="$(dirname "$SCRIPT_DIR")"
 
-# 使用内嵌JDK运行JAR
-"$APP_DIR/lib/jdk/bin/java" -jar "$APP_DIR/share/java/HMCL.jar"
+JAVA="$USR_DIR/lib/jdk/bin/java"
+JAR="$USR_DIR/share/java/HMCL.jar"
+
+if [ ! -x "$JAVA" ]; then
+  echo "未找到内置 JDK: $JAVA" >&2
+  exit 1
+fi
+
+if [ ! -f "$JAR" ]; then
+  echo "未找到 HMCL.jar: $JAR" >&2
+  exit 1
+fi
+
+exec "$JAVA" -jar "$JAR" "$@"

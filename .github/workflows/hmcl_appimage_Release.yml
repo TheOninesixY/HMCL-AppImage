@@ -65,8 +65,9 @@ jobs:
     - name: Set up environment
       run: |
         sudo apt-get update
-        sudo apt-get install -y libfuse2 axel imagemagick
-        wget -q https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage -O appimagetool
+        sudo apt-get install -y libfuse2 axel
+        curl -fL --retry 3 -o appimagetool \
+          https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage
         chmod +x appimagetool
         sudo mv appimagetool /usr/local/bin/
 
@@ -77,37 +78,30 @@ jobs:
         mkdir -p HMCL.AppDir/usr/lib/jdk
         tar -xzf zulu21.tar.gz -C HMCL.AppDir/usr/lib/jdk --strip-components=1
 
-    - name: Download and extract WenQuanYi font
-      run: |
-        FONT_URL="https://github.com/layerssss/wqy/raw/refs/heads/gh-pages/fonts/WenQuanYiZenHei.ttf"
-        wget -q "$FONT_URL" -O WenQuanYiZenHei.ttf
-        mkdir -p HMCL.AppDir/usr/share/fonts/truetype/wenquanyi
-        mv WenQuanYiZenHei.ttf HMCL.AppDir/usr/share/fonts/truetype/wenquanyi/
-
     - name: Download HMCL .jar
       env:
         JAR_URL: ${{ needs.check.outputs.jar_url }}
       run: |
         mkdir -p HMCL.AppDir/usr/share/java
-        wget -q "$JAR_URL" -O HMCL.AppDir/usr/share/java/HMCL.jar
+        curl -fL --retry 3 -o HMCL.AppDir/usr/share/java/HMCL.jar "$JAR_URL"
 
     - name: Build AppImage
       env:
         VERSION: ${{ needs.check.outputs.version }}
       run: |
-        ARCH=x86_64 appimagetool HMCL.AppDir "HMCL-$VERSION.AppImage"
+        ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 appimagetool HMCL.AppDir "HMCL-$VERSION.AppImage"
 
     - name: Publish release
-      uses: softprops/action-gh-release@v1
+      uses: softprops/action-gh-release@v2
       with:
         files: HMCL-${{ needs.check.outputs.version }}.AppImage
+        fail_on_unmatched_files: true
         tag_name: ${{ needs.check.outputs.tag }}
         name: HMCL ${{ needs.check.outputs.tag }} AppImage
         body: |
           HMCL ${{ needs.check.outputs.tag }} 的 AppImage 构建。
 
           - 内置 Azul Zulu JDK 21
-          - 内置文泉驿正黑字体
           - 由 GitHub Actions 自动构建
 
           上游版本：https://github.com/HMCL-dev/HMCL/releases/tag/${{ needs.check.outputs.tag }}

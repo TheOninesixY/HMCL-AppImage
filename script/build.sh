@@ -9,7 +9,7 @@
 # 产物:
 #   build/dist/HMCL-<版本>.AppImage
 #
-# 下载的 JDK、字体和 appimagetool 会缓存在 build/cache，重复构建不会重复下载。
+# 下载的 JDK 和 appimagetool 会缓存在 build/cache，重复构建不会重复下载。
 #
 # 依赖: bash、curl、jq、tar；axel 可选（有则用于下载 JDK）；
 #       appimagetool 未安装时会自动下载到 build/cache。
@@ -18,7 +18,6 @@ set -euo pipefail
 
 UPSTREAM_REPO="HMCL-dev/HMCL"
 JDK_URL="https://cdn.azul.com/zulu/bin/zulu21.42.19-ca-jdk21.0.7-linux_x64.tar.gz"
-FONT_URL="https://github.com/layerssss/wqy/raw/refs/heads/gh-pages/fonts/WenQuanYiZenHei.ttf"
 APPIMAGETOOL_URL="https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -74,12 +73,6 @@ if [ ! -s "$JDK_ARCHIVE" ]; then
   download "$JDK_URL" "$JDK_ARCHIVE"
 fi
 
-FONT_FILE="$CACHE_DIR/WenQuanYiZenHei.ttf"
-if [ ! -s "$FONT_FILE" ]; then
-  log "下载文泉驿字体"
-  download "$FONT_URL" "$FONT_FILE"
-fi
-
 if command -v appimagetool > /dev/null 2>&1; then
   APPIMAGETOOL="$(command -v appimagetool)"
 else
@@ -94,11 +87,10 @@ fi
 log "准备 AppDir"
 rm -rf "$APP_DIR"
 cp -a "$REPO_ROOT/HMCL.AppDir" "$APP_DIR"
-mkdir -p "$APP_DIR/usr/lib/jdk" "$APP_DIR/usr/share/java" "$APP_DIR/usr/share/fonts/truetype/wenquanyi"
+mkdir -p "$APP_DIR/usr/lib/jdk" "$APP_DIR/usr/share/java"
 
 log "解压 JDK 21"
 tar -xzf "$JDK_ARCHIVE" -C "$APP_DIR/usr/lib/jdk" --strip-components=1
-cp "$FONT_FILE" "$APP_DIR/usr/share/fonts/truetype/wenquanyi/"
 
 log "下载 HMCL $TAG 的 .jar"
 download "$JAR_URL" "$APP_DIR/usr/share/java/HMCL.jar"
