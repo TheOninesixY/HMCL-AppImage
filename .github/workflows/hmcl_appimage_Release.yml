@@ -1,15 +1,62 @@
 name: HMCL AppImage Builder Release
 
 on:
-  release:
-    types: [published]
+  schedule:
+    # 每天 UTC 00:00（北京时间 08:00）检查上游是否有新版本
+    - cron: '0 0 * * *'
   workflow_dispatch:
 
+permissions:
+  contents: write
+
+concurrency:
+  group: hmcl-appimage-release
+  cancel-in-progress: false
+
 jobs:
-  build:
+  check:
+    name: Check upstream version
     runs-on: ubuntu-latest
-    permissions:
-      contents: write  # 添加写入权限用于创建发布
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      jar_url: ${{ steps.resolve.outputs.jar_url }}
+      should_build: ${{ steps.resolve.outputs.should_build }}
+    steps:
+      - name: Resolve latest HMCL release
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          RELEASE_JSON=$(gh api repos/HMCL-dev/HMCL/releases/latest)
+
+          TAG=$(jq -r '.tag_name // empty' <<< "$RELEASE_JSON")
+          JAR_URL=$(jq -r '[.assets[]? | select(.name | endswith(".jar"))][0].browser_download_url // empty' <<< "$RELEASE_JSON")
+
+          if [ -z "$TAG" ] || [ -z "$JAR_URL" ]; then
+            echo "无法从上游 Release 获取 tag 或 .jar 资产" >&2
+            exit 1
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+          echo "jar_url=$JAR_URL" >> "$GITHUB_OUTPUT"
+
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "上游最新版本为 $TAG，本仓库已存在该 tag 的 Release，跳过构建。"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "上游最新版本为 $TAG，本仓库尚无该 tag 的 Release，开始构建。"
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build and publish AppImage
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
 
     steps:
     - name: Checkout repository
@@ -18,22 +65,15 @@ jobs:
     - name: Set up environment
       run: |
         sudo apt-get update
-        sudo apt-get install -y libfuse2 axel
+        sudo apt-get install -y libfuse2 axel imagemagick
         wget -q https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage -O appimagetool
         chmod +x appimagetool
         sudo mv appimagetool /usr/local/bin/
-        sudo apt-get install -y imagemagick
-
-    - name: Set Folders
-      run: |
-        git clone https://github.com/mcxiaochenn/HMCL-AppImage.git
-        cd HMCL-AppImage
-        cp -r HMCL.AppDir ~/
 
     - name: Download and extract JDK 21
       run: |
         JDK_URL="https://cdn.azul.com/zulu/bin/zulu21.42.19-ca-jdk21.0.7-linux_x64.tar.gz"
-        axel $JDK_URL -o zulu21.tar.gz 
+        axel "$JDK_URL" -o zulu21.tar.gz
         mkdir -p HMCL.AppDir/usr/lib/jdk
         tar -xzf zulu21.tar.gz -C HMCL.AppDir/usr/lib/jdk --strip-components=1
 
@@ -44,74 +84,32 @@ jobs:
         mkdir -p HMCL.AppDir/usr/share/fonts/truetype/wenquanyi
         mv WenQuanYiZenHei.ttf HMCL.AppDir/usr/share/fonts/truetype/wenquanyi/
 
-    - name: Get HMCL .jar file
-      id: get_hmcl_assets
+    - name: Download HMCL .jar
+      env:
+        JAR_URL: ${{ needs.check.outputs.jar_url }}
       run: |
-        if [[ "${{ github.event_name }}" == "release" ]]; then
-          # Triggered by release event, get .jar from release assets
-          JAR_URL=$(jq --raw-output ".assets[] | select(.name | endswith(\".jar\")) | .browser_download_url" "$GITHUB_EVENT_PATH")
-          if [ -z "$JAR_URL" ]; then
-            echo "No .jar file found in release assets. Exiting."
-            exit 1
-          fi
-          wget -q "$JAR_URL" -O HMCL.jar
-          HMCL_VERSION=$(echo "$JAR_URL" | grep -oP "HMCL-\K[0-9.]+(?=\\.jar)")
-        else
-          # Triggered manually, find latest stable release
-          LATEST_RELEASE_INFO=$(curl -s https://api.github.com/repos/HMCL-dev/HMCL/releases | jq '.[0]')
-          if [ -z "$LATEST_RELEASE_INFO" ] || [ "$LATEST_RELEASE_INFO" == "null" ]; then
-            echo "Could not find latest stable release. Exiting."
-            exit 1
-          fi
-          JAR_URL=$(echo "$LATEST_RELEASE_INFO" | jq --raw-output ".assets[] | select(.name | endswith(\".jar\")) | .browser_download_url")
-          if [ -z "$JAR_URL" ]; then
-            echo "No .jar file found in latest stable release assets. Exiting."
-            exit 1
-          fi
-          wget -q "$JAR_URL" -O HMCL.jar
-          HMCL_VERSION=$(echo "$JAR_URL" | grep -oP "HMCL-\K[0-9.]+(?=\\.jar)")
-        fi
-        echo "HMCL_VERSION=$HMCL_VERSION" >> "$GITHUB_OUTPUT"
-        echo "HMCL_JAR_FILE=HMCL.jar" >> "$GITHUB_OUTPUT"
-
-    - name: Extract HMCL.jar
-      run: |
-        mkdir -p HMCL.AppDir/usr/share/java/
-        cp HMCL.jar HMCL.AppDir/usr/share/java/
+        mkdir -p HMCL.AppDir/usr/share/java
+        wget -q "$JAR_URL" -O HMCL.AppDir/usr/share/java/HMCL.jar
 
     - name: Build AppImage
+      env:
+        VERSION: ${{ needs.check.outputs.version }}
       run: |
-        export VERSION=${{ steps.get_hmcl_assets.outputs.HMCL_VERSION }}
-        ARCH=x86_64 appimagetool HMCL.AppDir HMCL-$VERSION.AppImage
+        ARCH=x86_64 appimagetool HMCL.AppDir "HMCL-$VERSION.AppImage"
 
-    - name: Upload AppImage to Release (for release events)
-      uses: softprops/action-gh-release@v1
-      if: github.event_name == 'release'
-      with:
-        files: HMCL-${{ steps.get_hmcl_assets.outputs.HMCL_VERSION }}.AppImage
-        tag_name: ${{ github.event.release.tag_name }}
-        name: ${{ github.event.release.name }}
-        body: ${{ github.event.release.body }}
-        prerelease: ${{ github.event.release.prerelease }}
-        draft: ${{ github.event.release.draft }}
-
-    # 修复的稳定版发布步骤
-    - name: Create Stable Release
-      if: github.event_name == 'workflow_dispatch'
+    - name: Publish release
       uses: softprops/action-gh-release@v1
       with:
-        files: HMCL-${{ steps.get_hmcl_assets.outputs.HMCL_VERSION }}.AppImage
-        tag_name: stable
-        name: "Stable Build (HMCL v${{ steps.get_hmcl_assets.outputs.HMCL_VERSION }})"
+        files: HMCL-${{ needs.check.outputs.version }}.AppImage
+        tag_name: ${{ needs.check.outputs.tag }}
+        name: HMCL ${{ needs.check.outputs.tag }} AppImage
         body: |
-          ### 稳定版 HMCL AppImage 构建
-          - **HMCL 版本**: ${{ steps.get_hmcl_assets.outputs.HMCL_VERSION }}
-          - **构建日期**: $(date -u +'%Y-%m-%d')
-          - **包含组件**:
-            - Azul Zulu JDK 21
-            - 文泉驿字体
-          - **自动构建**: 此版本由 GitHub Actions 自动构建
+          HMCL ${{ needs.check.outputs.tag }} 的 AppImage 构建。
+
+          - 内置 Azul Zulu JDK 21
+          - 内置文泉驿正黑字体
+          - 由 GitHub Actions 自动构建
+
+          上游版本：https://github.com/HMCL-dev/HMCL/releases/tag/${{ needs.check.outputs.tag }}
         draft: false
         prerelease: false
-        overwrite: true  # 覆盖之前的稳定版发布
-        generate_release_notes: true

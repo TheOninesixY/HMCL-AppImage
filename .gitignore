@@ -1,0 +1,9 @@
+# 本地构建产物（script/build.sh 使用）
+/build/
+
+# 本地测试时可能留在仓库根目录的文件
+/HMCL.jar
+/HMCL-*.AppImage
+/zulu21.tar.gz
+/WenQuanYiZenHei.ttf
+/appimagetool
