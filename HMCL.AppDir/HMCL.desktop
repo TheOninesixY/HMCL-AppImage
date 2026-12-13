@@ -5,3 +5,4 @@ Icon=HMCL
 Type=Application
 Categories=Game;Utility;
 Comment=Hello Minecraft! Launcher
+StartupWMClass=org.jackhuang.hmcl.Launcher
