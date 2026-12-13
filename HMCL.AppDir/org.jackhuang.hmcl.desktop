@@ -1,10 +1,10 @@
 [Desktop Entry]
-Version=1.0
-Name=HMCL
-Exec=HMCL
-Icon=HMCL
 Type=Application
-Terminal=false
-Categories=Game;Utility;
+Name=HMCL
 Comment=Hello Minecraft! Launcher
+Icon=HMCL
+Terminal=false
+StartupNotify=false
+Categories=Game;
+Keywords=mc;minecraft;
 StartupWMClass=org.jackhuang.hmcl.Launcher
