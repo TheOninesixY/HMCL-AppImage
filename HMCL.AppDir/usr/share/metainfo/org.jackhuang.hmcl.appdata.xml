@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.jackhuang.hmcl</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>HMCL</name>
+  <summary>Hello Minecraft! Launcher</summary>
+
+  <developer id="org.jackhuang">
+    <name>HMCL Dev Team</name>
+  </developer>
+
+  <description>
+    <p>
+      HMCL 是一款开源、跨平台的 Minecraft 启动器，支持模组管理、游戏自定义、游戏自动安装 (Forge、NeoForge、Cleanroom、Fabric、Legacy Fabric、Quilt、LiteLoader 和 OptiFine)、整合包创建、界面自定义等功能。
+    </p>
+  </description>
+
+  <launchable type="desktop-id">org.jackhuang.hmcl.desktop</launchable>
+
+  <url type="homepage">https://hmcl.huangyuhui.net</url>
+  <url type="bugtracker">https://github.com/HMCL-dev/HMCL/issues</url>
+  <url type="vcs-browser">https://github.com/HMCL-dev/HMCL</url>
+
+  <categories>
+    <category>Game</category>
+    <category>Utility</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+</component>

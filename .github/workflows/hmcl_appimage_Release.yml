@@ -77,6 +77,7 @@ jobs:
     - name: Set up environment
       run: |
         sudo apt-get update
+        sudo apt-get install -y zsync
         sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
         curl -fL --retry 3 -o appimagetool \
           "https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-${{ matrix.appimage_arch }}.AppImage"
@@ -101,14 +102,18 @@ jobs:
       env:
         VERSION: ${{ needs.check.outputs.version }}
       run: |
+        UPDATE_INFO="gh-releases-zsync|${GITHUB_REPOSITORY_OWNER}|${GITHUB_REPOSITORY#*/}|latest|HMCL-*-${{ matrix.suffix }}.AppImage.zsync"
         ARCH=${{ matrix.appimage_arch }} APPIMAGE_EXTRACT_AND_RUN=1 \
-          appimagetool HMCL.AppDir "HMCL-$VERSION-${{ matrix.suffix }}.AppImage"
+          appimagetool -u "$UPDATE_INFO" \
+            HMCL.AppDir "HMCL-$VERSION-${{ matrix.suffix }}.AppImage"
 
     - name: Upload artifact
       uses: actions/upload-artifact@v4
       with:
         name: HMCL-${{ matrix.suffix }}
-        path: HMCL-${{ needs.check.outputs.version }}-${{ matrix.suffix }}.AppImage
+        path: |
+          HMCL-${{ needs.check.outputs.version }}-${{ matrix.suffix }}.AppImage
+          HMCL-${{ needs.check.outputs.version }}-${{ matrix.suffix }}.AppImage.zsync
         if-no-files-found: error
 
   publish:
@@ -124,20 +129,43 @@ jobs:
         path: dist
         merge-multiple: true
 
+    - name: Generate release notes
+      env:
+        TAG: ${{ needs.check.outputs.tag }}
+      run: |
+        set -euo pipefail
+
+        {
+          echo "HMCL $TAG 的 AppImage 构建。"
+          echo ""
+          echo "- 内置 Azul Zulu JDK 21"
+          echo "- 提供 x86_64 与 arm64 两个版本"
+          echo "- 内嵌 gh-releases-zsync 更新信息，可用 AppImageUpdate 更新"
+          echo "- 由 GitHub Actions 自动构建"
+          echo ""
+          echo "| 文件 | 大小 | SHA-256 |"
+          echo "| --- | --- | --- |"
+          for f in dist/*.AppImage; do
+            name="$(basename "$f")"
+            size="$(stat -c %s "$f")"
+            sum="$(sha256sum "$f" | cut -d' ' -f1)"
+            echo "| \`$name\` | $size 字节 | \`$sum\` |"
+          done
+          echo ""
+          echo "下载后可用 \`sha256sum <文件名>\` 与上表比对。"
+          echo ""
+          echo "上游版本：https://github.com/HMCL-dev/HMCL/releases/tag/$TAG"
+        } > release-notes.md
+
     - name: Publish release
       uses: softprops/action-gh-release@v2
       with:
-        files: dist/*.AppImage
+        files: |
+          dist/*.AppImage
+          dist/*.zsync
         fail_on_unmatched_files: true
+        body_path: release-notes.md
         tag_name: ${{ needs.check.outputs.tag }}
         name: HMCL ${{ needs.check.outputs.tag }} AppImage
-        body: |
-          HMCL ${{ needs.check.outputs.tag }} 的 AppImage 构建。
-
-          - 内置 Azul Zulu JDK 21
-          - 提供 x86_64 与 arm64 两个版本
-          - 由 GitHub Actions 自动构建
-
-          上游版本：https://github.com/HMCL-dev/HMCL/releases/tag/${{ needs.check.outputs.tag }}
         draft: false
         prerelease: false

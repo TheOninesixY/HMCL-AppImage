@@ -12,11 +12,13 @@
 # 下载的 JDK 和 appimagetool 会缓存在 build/cache，重复构建不会重复下载。
 #
 # 依赖: bash、curl、jq、tar；axel 可选（有则用于下载 JDK）；
+#       zsyncmake 可选（有则同时生成 .zsync 更新文件）；
 #       appimagetool 未安装时会自动下载到 build/cache。
 
 set -euo pipefail
 
 UPSTREAM_REPO="HMCL-dev/HMCL"
+APPIMAGE_REPO="TheOninesixY/HMCL-AppImage"
 JDK_VERSION="zulu21.42.19-ca-jdk21.0.7"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -114,6 +116,8 @@ log "下载 HMCL $TAG 的 .jar"
 download "$JAR_URL" "$APP_DIR/usr/share/java/HMCL.jar"
 
 log "打包 AppImage"
-ARCH="$APPIMAGE_ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APP_DIR" "$OUTPUT"
+UPDATE_INFO="gh-releases-zsync|${APPIMAGE_REPO%%/*}|${APPIMAGE_REPO#*/}|latest|HMCL-*-$ARCH_SUFFIX.AppImage.zsync"
+ARCH="$APPIMAGE_ARCH" APPIMAGE_EXTRACT_AND_RUN=1 \
+  "$APPIMAGETOOL" -u "$UPDATE_INFO" "$APP_DIR" "$OUTPUT"
 
 log "完成: $OUTPUT"

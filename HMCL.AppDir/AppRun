@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 
 # 直接运行 AppDir 时 APPDIR 可能未设置，此时用脚本所在目录兜底
 if [ -z "${APPDIR:-}" ]; then
