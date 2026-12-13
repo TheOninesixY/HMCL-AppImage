@@ -7,7 +7,7 @@
 #   script/build.sh v3.17.3      # 指定上游 tag
 #
 # 产物:
-#   build/dist/HMCL-<版本>.AppImage
+#   build/dist/HMCL-<版本>-<架构>.AppImage（架构为 x86_64 或 arm64）
 #
 # 下载的 JDK 和 appimagetool 会缓存在 build/cache，重复构建不会重复下载。
 #
@@ -17,8 +17,7 @@
 set -euo pipefail
 
 UPSTREAM_REPO="HMCL-dev/HMCL"
-JDK_URL="https://cdn.azul.com/zulu/bin/zulu21.42.19-ca-jdk21.0.7-linux_x64.tar.gz"
-APPIMAGETOOL_URL="https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage"
+JDK_VERSION="zulu21.42.19-ca-jdk21.0.7"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$REPO_ROOT/build"
@@ -32,6 +31,25 @@ die() { printf '错误: %s\n' "$*" >&2; exit 1; }
 for cmd in curl jq tar; do
   command -v "$cmd" > /dev/null 2>&1 || die "缺少依赖: $cmd"
 done
+
+case "$(uname -m)" in
+  x86_64|amd64)
+    ARCH_SUFFIX="x86_64"
+    JDK_ARCH="x64"
+    APPIMAGE_ARCH="x86_64"
+    ;;
+  aarch64|arm64)
+    ARCH_SUFFIX="arm64"
+    JDK_ARCH="aarch64"
+    APPIMAGE_ARCH="aarch64"
+    ;;
+  *)
+    die "不支持的架构: $(uname -m)（目前支持 x86_64 和 arm64）"
+    ;;
+esac
+
+JDK_URL="https://cdn.azul.com/zulu/bin/${JDK_VERSION}-linux_${JDK_ARCH}.tar.gz"
+APPIMAGETOOL_URL="https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-${APPIMAGE_ARCH}.AppImage"
 
 download() {
   local url="$1" out="$2"
@@ -62,23 +80,23 @@ if [ -z "$TAG" ] || [ -z "$JAR_URL" ]; then
 fi
 
 VERSION="${TAG#v}"
-OUTPUT="$DIST_DIR/HMCL-$VERSION.AppImage"
+OUTPUT="$DIST_DIR/HMCL-$VERSION-$ARCH_SUFFIX.AppImage"
 
-log "版本: $TAG"
+log "版本: $TAG（$ARCH_SUFFIX）"
 mkdir -p "$CACHE_DIR" "$DIST_DIR"
 
-JDK_ARCHIVE="$CACHE_DIR/zulu21.tar.gz"
+JDK_ARCHIVE="$CACHE_DIR/zulu21-$JDK_ARCH.tar.gz"
 if [ ! -s "$JDK_ARCHIVE" ]; then
-  log "下载 JDK 21"
+  log "下载 JDK 21（$JDK_ARCH）"
   download "$JDK_URL" "$JDK_ARCHIVE"
 fi
 
 if command -v appimagetool > /dev/null 2>&1; then
   APPIMAGETOOL="$(command -v appimagetool)"
 else
-  APPIMAGETOOL="$CACHE_DIR/appimagetool"
+  APPIMAGETOOL="$CACHE_DIR/appimagetool-$APPIMAGE_ARCH"
   if [ ! -s "$APPIMAGETOOL" ]; then
-    log "下载 appimagetool"
+    log "下载 appimagetool（$APPIMAGE_ARCH）"
     download "$APPIMAGETOOL_URL" "$APPIMAGETOOL"
   fi
   chmod +x "$APPIMAGETOOL"
@@ -96,6 +114,6 @@ log "下载 HMCL $TAG 的 .jar"
 download "$JAR_URL" "$APP_DIR/usr/share/java/HMCL.jar"
 
 log "打包 AppImage"
-ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APP_DIR" "$OUTPUT"
+ARCH="$APPIMAGE_ARCH" APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" "$APP_DIR" "$OUTPUT"
 
 log "完成: $OUTPUT"
