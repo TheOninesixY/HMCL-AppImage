@@ -97,4 +97,4 @@ script/build.sh v3.17.3
 ## 来源
 
 - Fork 自 [mcxiaochenn/HMCL-AppImage](https://github.com/mcxiaochenn/HMCL-AppImage)
-- 此项目由ClaudeCode辅助编写
+- 此项目使用ClaudeCode辅助编写
