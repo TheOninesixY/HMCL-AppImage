@@ -132,6 +132,8 @@ jobs:
     - name: Generate release notes
       env:
         TAG: ${{ needs.check.outputs.tag }}
+        VERSION: ${{ needs.check.outputs.version }}
+        REPO: ${{ github.repository }}
       run: |
         set -euo pipefail
 
@@ -143,18 +145,21 @@ jobs:
           echo "- 内嵌 gh-releases-zsync 更新信息，可用 AppImageUpdate 更新"
           echo "- 由 GitHub Actions 自动构建"
           echo ""
-          echo "| 文件 | 大小 | SHA-256 |"
-          echo "| --- | --- | --- |"
-          for f in dist/*.AppImage; do
-            name="$(basename "$f")"
+          echo "| 文件 | 架构 | 大小 | SHA-256 |"
+          echo "| --- | --- | --- | --- |"
+          for arch in x86_64 arm64; do
+            f="dist/HMCL-$VERSION-$arch.AppImage"
+            if [ ! -f "$f" ]; then
+              echo "缺少产物: $f" >&2
+              exit 1
+            fi
             size="$(stat -c %s "$f")"
             sum="$(sha256sum "$f" | cut -d' ' -f1)"
-            echo "| \`$name\` | $size 字节 | \`$sum\` |"
+            echo "| [\`HMCL-$VERSION-$arch.AppImage\`](https://github.com/$REPO/releases/download/$TAG/HMCL-$VERSION-$arch.AppImage) | $arch | $size 字节 | \`$sum\` |"
           done
           echo ""
-          echo "下载后可用 \`sha256sum <文件名>\` 与上表比对。"
-          echo ""
-          echo "上游版本：https://github.com/HMCL-dev/HMCL/releases/tag/$TAG"
+          echo "上游版本：[https://github.com/HMCL-dev/HMCL/releases/tag/$TAG](https://github.com/HMCL-dev/HMCL/releases/tag/$TAG)"
+          echo "更新日志：[https://docs.hmcl.net/changelog/stable.html#HMCL-$VERSION](https://docs.hmcl.net/changelog/stable.html#HMCL-$VERSION)"
         } > release-notes.md
 
     - name: Publish release
